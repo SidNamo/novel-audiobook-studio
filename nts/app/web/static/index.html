@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 소설 오디오북</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">AI 소설 오디오북</div>
+  <nav id="nav">
+    <a href="#/">대시보드</a>
+    <a href="#/books">책 목록/업로드</a>
+    <a href="#/jobs">작업 현황</a>
+    <a href="#/workers">워커</a>
+    <a href="#/logs">로그</a>
+    <a href="#/settings">설정</a>
+  </nav>
+  <div id="warn" class="warn hidden"></div>
+  <span id="livedot" class="livedot connecting" title="실시간 갱신: 연결 중…"></span>
+  <button id="bell" class="bell" title="알림">🔔<span id="bellcnt" class="cnt hidden">0</span></button>
+</header>
+<div id="npanel" class="npanel hidden"></div>
+<main id="app"><p class="muted">불러오는 중…</p></main>
+<div id="modal" class="modal hidden"><div class="modal-box"><button class="close" id="modal-close">✕</button><div id="modal-body"></div></div></div>
+<div id="toast" class="toast hidden"></div>
+<script src="/static/labels.js"></script>
+<script src="/static/live.js"></script>
+<script src="/static/textai.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

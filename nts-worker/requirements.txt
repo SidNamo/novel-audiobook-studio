@@ -1,0 +1,11 @@
+# nts-worker runtime. torch / torchaudio are installed FIRST from the CPU or CUDA wheel index (Dockerfile, README):
+#   CUDA: pip install --index-url https://download.pytorch.org/whl/cu128 torch==2.7.1 torchaudio==2.7.1
+#   CPU : pip install --index-url https://download.pytorch.org/whl/cpu   torch==2.7.1 torchaudio==2.7.1
+# qwen-tts must equal the server's pin (nts/requirements-tts.txt, QWEN_TTS_VERSION in qwen_calls.py).
+qwen-tts==0.1.1
+soundfile==0.12.1
+httpx==0.28.1
+# WebSocket client (WORKER_TRANSPORT=ws, TASK-068; honours HTTPS_PROXY / NO_PROXY). Same pin as the server.
+websockets==15.0.1
+numpy==2.2.1
+psutil==6.1.1

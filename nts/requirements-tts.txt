@@ -1,0 +1,5 @@
+# TTS worker only (S6 VoiceDesign / S8 VoiceClone). torch/torchaudio are installed first by Dockerfile.tts
+# from the CPU or CUDA wheel index (pinned there); qwen-tts pins transformers==4.57.3 / accelerate==1.12.0 itself.
+-r requirements.txt
+qwen-tts==0.1.1
+soundfile==0.12.1

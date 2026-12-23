@@ -1,0 +1,14 @@
+# keep the build context small: runtime data, model caches, reference repos and secrets never go into images
+data/
+references/
+.env
+.env.*
+!.env.example
+key/
+.git/
+.pytest_tmp/
+**/__pycache__/
+*.pyc
+tests/
+docs/
+samples/

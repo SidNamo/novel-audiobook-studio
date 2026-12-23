@@ -1,0 +1,50 @@
+# nts-worker (TASK-066). Easiest: ./start.sh  – reads WORKER_DEVICE from .env and starts the right service.
+# By hand:
+#   docker compose --profile gpu up -d --build   NVIDIA GPU (+ NVIDIA Container Toolkit). This image also runs on the CPU,
+#                                                so WORKER_DEVICE=auto can fall back to it when VRAM is short.
+#   docker compose --profile cpu up -d --build   no GPU (smaller CPU-only image)
+#   docker compose logs -f
+#   docker compose --profile gpu --profile cpu down   (finishes the current sentence first, up to 120 s)
+# Everything the worker keeps (model cache, unsent results, its id, measured speeds) is in ./data – keep it between
+# restarts so a restarted container continues where it stopped.
+name: nts-worker
+
+x-common: &common
+  env_file:
+    - path: .env
+      required: true
+  volumes:
+    - ./data:/data
+  restart: unless-stopped
+  stop_grace_period: 120s
+  # NTS_SERVER_URL=http://host.docker.internal:8000 reaches an nts server on this same machine
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  # optional memory cap (.env WORKER_MEM_LIMIT, e.g. 12g; 0 = none): the worker's free-memory check sees the cap
+  mem_limit: ${WORKER_MEM_LIMIT:-0}
+
+services:
+  worker-gpu:
+    <<: *common
+    profiles: ["gpu"]
+    build:
+      context: .
+      args:
+        TORCH_INDEX_URL: "${TORCH_INDEX_URL_GPU:-https://download.pytorch.org/whl/cu128}"
+    image: nts-worker-gpu:latest
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  worker-cpu:
+    <<: *common
+    profiles: ["cpu"]
+    build:
+      context: .
+      args:
+        TORCH_INDEX_URL: "${TORCH_INDEX_URL_CPU:-https://download.pytorch.org/whl/cpu}"
+    image: nts-worker-cpu:latest

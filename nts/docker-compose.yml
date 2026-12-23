@@ -1,0 +1,129 @@
+# docker compose up -d --build        (run in this nts/ folder; .env and ./data live here)
+# docker compose logs -f
+# docker compose down
+# After changing models/keys in .env:  docker compose up -d --force-recreate
+#
+# Where TTS (S6/S8) runs – .env TTS_BACKEND:
+#   remote (recommended)  nts-worker processes do it – ../nts-worker, on this machine or any other (GPU PC, several
+#                         machines). COMPOSE_PROFILES stays empty: the `worker` container hands out the TTS tasks and a
+#                         worker that dies mid-sentence is replaced by another (or by itself after a restart).
+#   local                 one of the TTS containers below runs Qwen3-TTS here – pick it with COMPOSE_PROFILES:
+#     COMPOSE_PROFILES=gpu      NVIDIA GPU (amd64, or arm64 server GPUs). Needs NVIDIA driver + NVIDIA Container Toolkit.
+#     COMPOSE_PROFILES=tts-cpu  no GPU (any amd64/arm64 host). Works everywhere, much slower.
+#     COMPOSE_PROFILES=         no TTS container: S0–S5 (translation TXT) only; S6/S8 wait in `waiting_resource`.
+name: nts-audiobook
+
+x-common: &common
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    DATA_DIR: /data
+    HF_HOME: /data/models/hf
+    TMPDIR: /data/tmp
+  volumes:
+    - ./data:/data
+  restart: unless-stopped
+  stop_grace_period: 60s
+
+services:
+  api:
+    <<: *common
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: nts-audiobook:latest
+    # --ws-ping-*: WebSocket ping of the nts-worker channel (a dead connection is closed within ~40 s, TASK-068)
+    command: ["uvicorn", "app.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--ws-ping-interval", "20",
+              "--ws-ping-timeout", "20"]
+    ports:
+      - "${WEB_PORT:-8000}:8000"   # all host interfaces → other PCs on the network open http://<server-ip>:WEB_PORT
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.admin", "healthcheck", "api"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  worker:
+    <<: *common
+    image: nts-audiobook:latest
+    depends_on:
+      - api
+    command: ["python", "-m", "app.worker", "--role", "text"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.admin", "healthcheck", "text"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+
+  # Text-AI worker (TASK-077; TASK-091 connections): with LLM_WORKERS=on in .env the text-AI calls of S1/S2/S4 run
+  # here – ONE service, one thread per provider connection (settings screen '공급자 연결'); a connection added there
+  # gets its thread within 10 s, no compose change. `docker compose logs -f worker-llm`. Enable with
+  # COMPOSE_PROFILES=llm (add to any other profile: COMPOSE_PROFILES=llm,gpu) and LLM_WORKERS=on, then
+  # `docker compose up -d --remove-orphans` (removes the worker-groq / worker-cloudflare / worker-nvidia services of
+  # before). LLM_WORKERS=off (default): the `worker` container calls the providers itself – no change.
+  worker-llm:
+    <<: *common
+    profiles: ["llm"]
+    image: nts-audiobook:latest
+    depends_on:
+      - api
+    command: ["python", "-m", "app.llm_worker", "--all"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.admin", "healthcheck", "llm"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+
+  gpu-worker:
+    <<: *common
+    profiles: ["gpu"]
+    build:
+      context: .
+      dockerfile: Dockerfile.tts
+      args:
+        TORCH_INDEX_URL: "${TORCH_INDEX_URL_GPU:-https://download.pytorch.org/whl/cu128}"
+    image: nts-audiobook-tts-gpu:latest
+    depends_on:
+      - api
+    command: ["python", "-m", "app.worker", "--role", "gpu"]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.admin", "healthcheck", "gpu"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+
+  tts-cpu-worker:
+    <<: *common
+    profiles: ["tts-cpu"]
+    build:
+      context: .
+      dockerfile: Dockerfile.tts
+      args:
+        TORCH_INDEX_URL: "${TORCH_INDEX_URL_CPU:-https://download.pytorch.org/whl/cpu}"
+    image: nts-audiobook-tts-cpu:latest
+    depends_on:
+      - api
+    # overrides .env: no GPU here, so run Qwen3-TTS on the CPU in float32
+    environment:
+      DATA_DIR: /data
+      HF_HOME: /data/models/hf
+      TMPDIR: /data/tmp
+      QWEN_DEVICE: cpu
+      QWEN_DTYPE: float32
+    command: ["python", "-m", "app.worker", "--role", "tts"]
+    # optional memory cap (.env TTS_MEM_LIMIT, e.g. 12g; empty = no limit). With a cap the kernel kills only this
+    # container (OOMKilled=true in `docker inspect`) and the worker's free-memory check sees the cap.
+    mem_limit: ${TTS_MEM_LIMIT:-0}
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.admin", "healthcheck", "tts"]
+      interval: 60s
+      timeout: 10s
+      retries: 3

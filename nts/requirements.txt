@@ -1,0 +1,14 @@
+# Pinned runtime dependencies (§16 외부 모델·API 버전 변화: 버전 고정)
+fastapi==0.115.6
+uvicorn==0.34.0
+# WebSocket server for uvicorn (nts-worker control channel /api/worker/v1/ws, TASK-068). Same pin as nts-worker.
+websockets==15.0.1
+httpx==0.28.1
+python-multipart==0.0.20
+numpy==2.2.1
+charset-normalizer==3.4.1
+# TASK-088 OCR import: PDF pages (text layer + rendering) and page images. Both have aarch64 wheels.
+pypdfium2==5.15.2
+pillow==12.2.0
+# TASK-091: text-AI connection keys entered on the screen are stored Fernet-encrypted (abi3 wheels incl. aarch64).
+cryptography==50.0.1

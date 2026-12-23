@@ -1,0 +1,34 @@
+# secrets / runtime data (§15.1-5, §10.4)
+.env
+.env.*
+!.env.example
+key/
+*.pem
+id_rsa*
+id_ed25519*
+data/
+*.db
+*.db-wal
+*.db-shm
+references/
+.pytest_tmp/
+exports_tmp/
+
+# audio / model / novel source files outside fixtures
+*.wav
+*.mp3
+*.safetensors
+*.bin
+*.pt
+models/
+
+# python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+*.egg-info/

@@ -1,0 +1,24 @@
+# TTS worker for S6 (Qwen3-TTS VoiceDesign) and S8 (Qwen3-TTS Base VoiceClone).
+# Multi-architecture (linux/amd64 and linux/arm64): the base is the official multi-arch Python image and
+# PyTorch comes from the wheel index chosen by TORCH_INDEX_URL:
+#   CPU  : https://download.pytorch.org/whl/cpu    (amd64 + arm64, no GPU needed)            -> profile tts-cpu
+#   CUDA : https://download.pytorch.org/whl/cu128  (amd64 + arm64/SBSA, NVIDIA driver >= 570) -> profile gpu
+#          https://download.pytorch.org/whl/cu126  (amd64 only, NVIDIA driver >= 560)
+FROM python:3.12-slim-bookworm
+
+ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
+ARG TORCH_VERSION=2.7.1
+ARG TORCHAUDIO_VERSION=2.7.1
+
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 DATA_DIR=/data HF_HOME=/data/models/hf
+# sox: used by qwen-tts' 25Hz tokenizer module; libsndfile1: soundfile backend
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends sox libsndfile1 \
+ && rm -rf /var/lib/apt/lists/*
+WORKDIR /srv
+RUN pip install --index-url "${TORCH_INDEX_URL}" "torch==${TORCH_VERSION}" "torchaudio==${TORCHAUDIO_VERSION}"
+COPY requirements.txt requirements-tts.txt ./
+RUN pip install -r requirements-tts.txt \
+ && python -c "import torch, qwen_tts; print('torch', torch.__version__, 'cuda build', torch.version.cuda)"
+COPY app ./app
+CMD ["python", "-m", "app.worker", "--role", "gpu"]
